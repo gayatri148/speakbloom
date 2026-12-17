@@ -2,15 +2,6 @@
 
 ## Project Details
 
-### Problem Statement
-**Context:** A 22-year-old in a small town is learning spoken English on Seekho. She records a 30-second voice note answering *"Tell me about yourself"*. She mixes Hindi and English and makes a few grammar mistakes.
-
-**Challenge:** Build an AI that helps her understand what went wrong in her answer and say it better, without making her feel judged or wanting to quit—and demonstrate how the AI handles both:
-1. **A confident learner** who improves quickly, and
-2. **A nervous beginner** who keeps switching to Hindi.
-
----
-
 ### What Was Built & Why These Features Were Chosen
 
 Traditional grammar checkers show red strikethroughs, long lists of errors, and low scores—which immediately discourages a hesitant speaker and makes her want to quit. SpeakBloom was designed from the ground up to remove judgment while delivering real, lasting speaking improvement:
