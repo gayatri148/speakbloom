@@ -36,6 +36,42 @@ Traditional grammar checkers show red strikethroughs, long lists of errors, and 
 
 ---
 
+### Implementation Details
+
+- **Modular Gemini Pipeline (`backend/app/gemini_service.py`):** Rather than one large prompt, responsibilities are split into 5 schema-constrained JSON tasks using `google-genai` (`gemini-3.5-flash-lite`):
+  1. *Audio Analysis:* Transcribes spoken audio while preserving Hindi-English code-switching, detects languages, hesitation markers, incomplete clauses, accent, and phoneme focus.
+  2. *Grammar & Fluency Analysis:* Identifies refinements, strips vocal fillers (`uh`, `um`, `er`, `ah`), enforces pure-English rewrites (`improved_response`, `alternatives`), and filters out ungrounded/hallucinated corrections (`filter_grounded_corrections`).
+  3. *Adaptive Coaching:* Generates encouragement, Hindi Bridge notes, and 3-level repeat-after-me drills using the dynamic personalization context.
+  4. *Personalized Prompts:* Generates non-repeating prompts tailored to `profession`, `interests`, `goal`, and `mistake_profile`, excluding `avoid_topics`.
+  5. *Practice Comparison:* Compares first and second attempts to highlight concrete improvements and next challenges.
+- **SQLite Persistence & Indexing (`backend/app/database.py`):** Stores `learners`, `sessions`, `recurring_mistakes`, `practice_attempts`, `learner_memories`, `personal_vocabulary`, `audit_logs`, and `api_usage` with composite indexes on `(learner_id, created_at)` and atomic `BEGIN IMMEDIATE` transactions for daily usage caps.
+- **Real-Time Audio Signals (`frontend/src/components/SpeakingStudio.jsx`):** Uses Web Audio `AnalyserNode` during `MediaRecorder` capture to monitor RMS volume and pause frequency, surfacing live non-intrusive cues and sending `realtime_signals` to `adapt_to_signals()`.
+- **Auth, Security & Privacy (`backend/app/security.py`, `backend/app/main.py`):** Issues HMAC-SHA256 signed bearer tokens (`Authorization: Bearer <token>`) bound to `learner_id`, enforces Helmet-style security headers, per-learner sliding-window rate limiting, input sanitization, and transactional data export/deletion.
+
+### Design Decisions
+
+- **Backend-Owned Coaching Strategy (`coaching_engine.py`):** Coaching strategy (`gentle` / `balanced` / `direct`) is computed deterministically in the backend from recorded hesitation signals, code-switching, session history, and explicit user settings—never blindly delegated to LLM sentiment.
+- **Pure-English Rewrites with Hinglish Scaffolding:** Even when a learner mixes Hindi and English, **"Smoother way to say it"** always outputs 100% pure, natural English so she knows *how* to say her thought, while `explanation_hi` and `hindi_bridge_note` explain *why* in familiar Hinglish.
+- **Lightweight Per-User RAG (`personalization_engine.py`):** Uses SQLite-backed keyword overlap, importance, and recency scoring strictly scoped to the authenticated `learner_id`, avoiding external vector-DB infrastructure while keeping each learner's data isolated.
+- **Progressive Fallbacks:** Transient Gemini errors retry with exponential backoff (`_call_with_backoff`) and log structured warnings before falling back to deterministic local processing so the learner is never blocked by a blank error screen.
+
+### Assumptions
+
+- **Browser Capabilities:** Voice recording assumes a modern browser supporting `navigator.mediaDevices.getUserMedia`, `MediaRecorder` (`audio/webm`), and Web Audio `AudioContext`; speech playback uses `window.speechSynthesis`.
+- **API & Connectivity:** Live audio transcription requires a valid `GEMINI_API_KEY` in `backend/.env` and internet access; without it, text-based analysis and offline queuing remain functional.
+- **Language Scope:** Code-switching support targets Hindi-English (Romanized Hinglish and Devanagari) alongside US, UK, Australian, and Canadian English variants.
+- **Prototype Deployment Scale:** Assumes single-node deployment with local SQLite storage and browser `localStorage` for learner session tokens and offline queue persistence.
+
+### Current Limitations
+
+- **Offline Audio Transcription:** Offline Mode queues and processes text responses locally with selective delta-sync (`POST /api/sync/{learner_id}`), but raw audio clips still require online Gemini connectivity to transcribe.
+- **In-Memory Rate Limiter:** `SlidingWindowRateLimiter` stores request timestamps in process memory, so limits reset on server restart and are not shared across multiple worker processes.
+- **Keyword-Based User RAG:** `retrieve_user_context` uses token overlap + importance + recency rather than dense vector embeddings, so semantically similar phrasings without shared keywords may not match.
+- **Schema Migrations:** Schema evolution currently uses startup `ALTER TABLE` checks in `init_db()` rather than a dedicated migration tool like Alembic.
+- **Pronunciation Playback:** The **Hear it** button relies on client-side `speechSynthesis` voices installed in the user's OS/browser rather than neural TTS audio.
+
+---
+
 ## Tech Stack & Project Structure
 
 - **Frontend (`frontend/`):** Vite + React + Tailwind CSS (Purple, Dark Purple, Black & White theme; voice recorder with live Web Audio signal detection, feedback dashboard, practice lab, Bloom progress garden, and settings).
